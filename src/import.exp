@@ -1,0 +1,40 @@
+set session $env(CONVO_FIND_IMPORT_ID)
+set flags {}
+for {set i 0} {$i < $env(CONVO_FIND_IMPORT_COUNT)} {incr i} {
+    lappend flags $env(CONVO_FIND_IMPORT_ARG_$i)
+    unset env(CONVO_FIND_IMPORT_ARG_$i)
+}
+unset env(CONVO_FIND_IMPORT_ID) env(CONVO_FIND_IMPORT_COUNT)
+set stage prompt
+spawn -noecho agy {*}$flags
+
+set slave $spawn_out(slave,name)
+proc resize {} {
+    global slave
+    if {![catch {exec stty size < /dev/tty} size]} {
+        catch {exec stty rows [lindex $size 0] columns [lindex $size 1] < $slave}
+    }
+}
+resize
+trap resize WINCH
+
+# Drive the native picker up to the exact ID. The user controls native
+# onboarding prompts and Antigravity's import confirmation.
+interact -o -nobuffer -re {for shortcuts} {
+    if {$stage eq "prompt"} {
+        set stage picker
+        send -- "/resume"
+        after 100
+        send -- "\r"
+    }
+} -nobuffer -re {Type to search conversations|Switch Tab} {
+    if {$stage eq "picker"} {
+        set stage filtered
+        send -- "\t"
+        after 250
+        send -- $session
+    }
+}
+set result [wait]
+if {[lindex $result 2] != 0 || [llength $result] > 4} { exit 1 }
+exit [lindex $result 3]
